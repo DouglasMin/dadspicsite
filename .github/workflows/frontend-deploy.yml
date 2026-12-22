@@ -53,7 +53,9 @@ jobs:
       - name: Deploy to S3
         run: |
           cd frontend
-          aws s3 sync dist/ s3://${{ env.S3_BUCKET }} --delete
+          aws s3 sync dist/ s3://${{ env.S3_BUCKET }} --delete --exclude index.html
+          # index.html은 캐시하지 않아야 배포가 CloudFront와 브라우저에 바로 반영된다
+          aws s3 cp dist/index.html s3://${{ env.S3_BUCKET }}/index.html --cache-control "no-cache"
 
       - name: Deployment success
         run: |
