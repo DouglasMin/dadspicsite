@@ -10,20 +10,20 @@ import { ArtworkCard } from '@/components/ArtworkCard';
 import { Reveal } from '@/components/Reveal';
 
 const HERO_STATS = [
-  { value: '30+', label: 'Years' },
+  { value: '40+', label: 'Years' },
   { value: '2', label: 'Exhibitions' },
   { value: '2', label: 'Awards' },
 ];
 
 const ABOUT_STATS = [
-  { value: '30+', label: 'Years in medical field' },
+  { value: '40+', label: 'Years in medical field' },
   { value: '2', label: 'Solo Exhibitions' },
   { value: '2', label: 'Awards' },
 ];
 
 const JOURNEY = [
   {
-    heading: '30년 백혈병 전문의',
+    heading: '40년 백혈병 전문의',
     body: '1991년부터 세브란스병원 혈액종양내과 교수로 재직하며 대한혈액학회 이사장을 역임한 국내 대표 혈액암 전문가. 생명의 최전선에서 완치의 기쁨과 이별의 슬픔을 함께하며 생명의 본질을 고민했습니다.',
   },
   {
@@ -107,7 +107,7 @@ export function Home() {
 
             <div className="mt-10 max-w-xl space-y-5">
               <p className="text-lede text-ink">
-                30년간 백혈병 환자의 생명을 지켜온 혈액학 전문의,<br />
+                40년간 백혈병 환자의 생명을 지켜온 혈액학 전문의,<br />
                 이제는 캔버스 위에서 생명의 이야기를 그립니다.
               </p>
               <p className="text-body text-ink-soft">
