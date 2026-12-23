@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { DragEvent, FormEvent } from 'react';
+import { arrayMove } from '@dnd-kit/sortable';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -7,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { CatalogEntryEditor, type DraftEntry } from '@/components/CatalogEntryEditor';
+import { CatalogOrderGrid } from '@/components/CatalogOrderGrid';
 import { api, type Catalog, type CatalogEntry } from '@/lib/api';
 import { getIdToken, refreshSession } from '@/lib/auth';
 import { compareFileNames } from '@/lib/compareFileNames';
@@ -32,6 +34,11 @@ interface DraftCover {
   imageUrl: string;
   previewUrl: string;
   file?: File;
+}
+
+/** 파일 선택 칸 위에 놓으면 브라우저가 그 칸에 직접 넣어준다. */
+function isOverFileInput(target: EventTarget | null) {
+  return target instanceof HTMLInputElement && target.type === 'file';
 }
 
 function toDraftEntry(entry: CatalogEntry): DraftEntry {
@@ -68,11 +75,26 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
   const [isDirty, setIsDirty] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const [isFileOver, setIsFileOver] = useState(false);
+  const isReorderingRef = useRef(false);
   const objectUrlsRef = useRef<string[]>([]);
 
   useEffect(() => {
     const objectUrls = objectUrlsRef.current;
     return () => objectUrls.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
+
+  // 파일을 창 밖에 잘못 놓았을 때 브라우저가 그 사진을 열어 입력 내용이 사라지는 것을 막는다
+  useEffect(() => {
+    const preventOpen = (event: globalThis.DragEvent) => {
+      if (!isOverFileInput(event.target)) event.preventDefault();
+    };
+    window.addEventListener('dragover', preventOpen);
+    window.addEventListener('drop', preventOpen);
+    return () => {
+      window.removeEventListener('dragover', preventOpen);
+      window.removeEventListener('drop', preventOpen);
+    };
   }, []);
 
   const isSaving = progress !== null;
@@ -116,18 +138,20 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
     setEntries((prev) => [...prev, ...added]);
   };
 
+  const handleFileDrop = (event: DragEvent) => {
+    setIsFileOver(false);
+    if (isSaving || isOverFileInput(event.target)) return;
+    if (event.dataTransfer.files.length > 0) handleEntriesSelect(event.dataTransfer.files);
+  };
+
   const updateEntry = (key: string, changes: Partial<DraftEntry>) => {
     setIsDirty(true);
     setEntries((prev) => prev.map((entry) => (entry.key === key ? { ...entry, ...changes } : entry)));
   };
 
-  const moveEntry = (index: number, offset: -1 | 1) => {
+  const moveEntry = (from: number, to: number) => {
     setIsDirty(true);
-    setEntries((prev) => {
-      const next = [...prev];
-      [next[index], next[index + offset]] = [next[index + offset], next[index]];
-      return next;
-    });
+    setEntries((prev) => arrayMove(prev, from, to));
   };
 
   const removeEntry = (key: string) => {
@@ -216,6 +240,15 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
       <DialogContent
         className="max-w-4xl max-h-[90vh] overflow-y-auto"
         onInteractOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => {
+          // 키보드로 순서를 바꾸는 중의 Esc는 창 닫기가 아니라 이동 취소다
+          if (isReorderingRef.current) e.preventDefault();
+        }}
+        onDragOver={(e) => setIsFileOver(e.dataTransfer.types.includes('Files'))}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsFileOver(false);
+        }}
+        onDrop={handleFileDrop}
       >
         <DialogHeader>
           <DialogTitle>{catalog ? '도록 수정' : '새 도록 추가'}</DialogTitle>
@@ -275,7 +308,11 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
               )}
             </div>
 
-            <div className="space-y-3">
+            <div
+              className={`space-y-3 rounded-lg outline-2 outline-offset-8 outline-dashed ${
+                isFileOver && !isSaving ? 'outline-neutral-500' : 'outline-transparent'
+              }`}
+            >
               <Label htmlFor="catalog-entries" className={LABEL_CLASS}>수록 사진 ({entries.length}점)</Label>
               <Input
                 id="catalog-entries"
@@ -286,10 +323,21 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
                 className={FIELD_CLASS}
               />
               <p className="text-xs text-neutral-500">
-                여러 장을 한 번에 고를 수 있습니다. 파일 이름의 한글 → 알파벳 → 숫자 순으로 나열되며, 화살표로 바꿀 수 있습니다.
+                여러 장을 한 번에 고르거나 이 창에 끌어다 놓으세요. 파일 이름의 한글 → 알파벳 → 숫자 순으로 나열됩니다.
                 <br />
                 제목·정보·설명은 비워두면 사진만 크게 보입니다.
               </p>
+              {entries.length > 1 && (
+                <div className="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50 p-4">
+                  <p className="text-xs text-neutral-500">사진을 끌어서 순서를 바꾸세요. 휴대폰에서는 잠깐 누른 뒤 끌면 됩니다.</p>
+                  <CatalogOrderGrid
+                    entries={entries}
+                    disabled={isSaving}
+                    onMove={moveEntry}
+                    onDraggingChange={(isDragging) => { isReorderingRef.current = isDragging; }}
+                  />
+                </div>
+              )}
               {entries.length > 0 && (
                 <ol className="space-y-4">
                   {entries.map((entry, index) => (
@@ -299,7 +347,7 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
                       index={index}
                       total={entries.length}
                       onChange={(changes) => updateEntry(entry.key, changes)}
-                      onMove={(offset) => moveEntry(index, offset)}
+                      onMove={(offset) => moveEntry(index, index + offset)}
                       onRemove={() => removeEntry(entry.key)}
                     />
                   ))}
