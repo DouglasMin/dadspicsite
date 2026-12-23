@@ -36,9 +36,17 @@ interface DraftCover {
   file?: File;
 }
 
-/** 파일 선택 칸 위에 놓으면 브라우저가 그 칸에 직접 넣어준다. */
-function isOverFileInput(target: EventTarget | null) {
-  return target instanceof HTMLInputElement && target.type === 'file';
+type DropZone = 'cover' | 'entries';
+
+/** 표지 영역에 놓으면 표지, 창의 다른 곳에 놓으면 수록 사진이 된다. */
+function dropZoneOf(target: EventTarget): DropZone {
+  return target instanceof Element && target.closest('[data-drop-zone="cover"]') ? 'cover' : 'entries';
+}
+
+function dropZoneClass(isActive: boolean) {
+  return `space-y-3 rounded-lg border-2 border-dashed p-4 transition-colors ${
+    isActive ? 'border-neutral-900 bg-white/60' : 'border-neutral-300'
+  }`;
 }
 
 function toDraftEntry(entry: CatalogEntry): DraftEntry {
@@ -75,7 +83,7 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
   const [isDirty, setIsDirty] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
-  const [isFileOver, setIsFileOver] = useState(false);
+  const [activeZone, setActiveZone] = useState<DropZone | null>(null);
   const isReorderingRef = useRef(false);
   const objectUrlsRef = useRef<string[]>([]);
 
@@ -86,9 +94,7 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
 
   // 파일을 창 밖에 잘못 놓았을 때 브라우저가 그 사진을 열어 입력 내용이 사라지는 것을 막는다
   useEffect(() => {
-    const preventOpen = (event: globalThis.DragEvent) => {
-      if (!isOverFileInput(event.target)) event.preventDefault();
-    };
+    const preventOpen = (event: globalThis.DragEvent) => event.preventDefault();
     window.addEventListener('dragover', preventOpen);
     window.addEventListener('drop', preventOpen);
     return () => {
@@ -139,9 +145,14 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
   };
 
   const handleFileDrop = (event: DragEvent) => {
-    setIsFileOver(false);
-    if (isSaving || isOverFileInput(event.target)) return;
-    if (event.dataTransfer.files.length > 0) handleEntriesSelect(event.dataTransfer.files);
+    setActiveZone(null);
+    const { files } = event.dataTransfer;
+    if (isSaving || files.length === 0) return;
+    if (dropZoneOf(event.target) === 'cover') {
+      handleCoverSelect(files);
+    } else {
+      handleEntriesSelect(files);
+    }
   };
 
   const updateEntry = (key: string, changes: Partial<DraftEntry>) => {
@@ -244,9 +255,12 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
           // 키보드로 순서를 바꾸는 중의 Esc는 창 닫기가 아니라 이동 취소다
           if (isReorderingRef.current) e.preventDefault();
         }}
-        onDragOver={(e) => setIsFileOver(e.dataTransfer.types.includes('Files'))}
+        onDragOver={(e) => {
+          const hasFiles = !isSaving && e.dataTransfer.types.includes('Files');
+          setActiveZone(hasFiles ? dropZoneOf(e.target) : null);
+        }}
         onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsFileOver(false);
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setActiveZone(null);
         }}
         onDrop={handleFileDrop}
       >
@@ -283,7 +297,7 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
               />
             </div>
 
-            <div className="space-y-3">
+            <div data-drop-zone="cover" className={dropZoneClass(activeZone === 'cover')}>
               <Label htmlFor="catalog-cover" className={LABEL_CLASS}>표지 사진</Label>
               <Input
                 id="catalog-cover"
@@ -292,7 +306,7 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
                 onChange={(e) => { handleCoverSelect(e.target.files); e.target.value = ''; }}
                 className={FIELD_CLASS}
               />
-              <p className="text-xs text-neutral-500">비워두면 첫 번째 수록 사진이 표지가 됩니다.</p>
+              <p className="text-xs text-neutral-500">사진을 고르거나 이 칸에 끌어다 놓으세요. 비워두면 첫 번째 수록 사진이 표지가 됩니다.</p>
               {cover.previewUrl && (
                 <div className="flex items-end gap-3">
                   <img src={cover.previewUrl} alt="표지 미리보기" className="h-32 w-24 rounded border border-neutral-200 object-cover" />
@@ -308,11 +322,7 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
               )}
             </div>
 
-            <div
-              className={`space-y-3 rounded-lg outline-2 outline-offset-8 outline-dashed ${
-                isFileOver && !isSaving ? 'outline-neutral-500' : 'outline-transparent'
-              }`}
-            >
+            <div className={dropZoneClass(activeZone === 'entries')}>
               <Label htmlFor="catalog-entries" className={LABEL_CLASS}>수록 사진 ({entries.length}점)</Label>
               <Input
                 id="catalog-entries"
@@ -323,7 +333,7 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
                 className={FIELD_CLASS}
               />
               <p className="text-xs text-neutral-500">
-                여러 장을 한 번에 고르거나 이 창에 끌어다 놓으세요. 파일 이름의 한글 → 알파벳 → 숫자 순으로 나열됩니다.
+                여러 장을 한 번에 고르거나 이 칸에 끌어다 놓으세요. 파일 이름의 한글 → 알파벳 → 숫자 순으로 나열됩니다.
                 <br />
                 제목·정보·설명은 비워두면 사진만 크게 보입니다.
               </p>
