@@ -50,10 +50,23 @@ test('rejects invalid input', async () => {
     { title: 'a', entries: [{ title: 'no image' }] },
     { title: 'a', entries: [{ imageUrl: 'javascript:alert(1)' }] },
     { title: 'a', coverUrl: 'javascript:alert(1)' },
+    { title: 'a', backCoverUrl: 'javascript:alert(1)' },
   ]) {
     assert.equal((await call('POST', null, body)).statusCode, 400, JSON.stringify(body));
   }
   assert.equal(store.size, 0);
+});
+
+test('stores front and back covers separately', async () => {
+  const front = 'https://example.com/front.jpg';
+  const back = 'https://example.com/back.jpg';
+  const { id } = parse(await call('POST', null, { title: '도록', coverUrl: front, backCoverUrl: back }));
+  const saved = parse(await call('GET', id));
+  assert.equal(saved.coverUrl, front);
+  assert.equal(saved.backCoverUrl, back);
+  const updated = parse(await call('PUT', id, { backCoverUrl: '' }));
+  assert.equal(updated.coverUrl, front);
+  assert.equal(updated.backCoverUrl, '');
 });
 
 test('updates and deletes', async () => {

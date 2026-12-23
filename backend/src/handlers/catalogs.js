@@ -80,6 +80,7 @@ function toCatalogFields(data) {
   }
   if (data.description !== undefined) fields.description = toText(data.description, 'description');
   if (data.coverUrl !== undefined) fields.coverUrl = toImageUrl(data.coverUrl, 'coverUrl');
+  if (data.backCoverUrl !== undefined) fields.backCoverUrl = toImageUrl(data.backCoverUrl, 'backCoverUrl');
   if (data.entries !== undefined) {
     if (!Array.isArray(data.entries)) throw new ValidationError('entries must be an array');
     fields.entries = data.entries.map(toEntry);
@@ -101,6 +102,7 @@ async function createCatalog(bodyString) {
   const catalog = {
     description: '',
     coverUrl: '',
+    backCoverUrl: '',
     entries: [],
     ...fields,
     id: randomUUID(),

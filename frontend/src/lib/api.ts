@@ -40,6 +40,8 @@ export interface Catalog {
   title: string;
   description: string;
   coverUrl: string;
+  /** 뒤표지. 이 항목이 생기기 전에 만든 도록에는 없다 */
+  backCoverUrl?: string;
   entries: CatalogEntry[];
   createdAt: string;
   updatedAt: string;

@@ -7,7 +7,14 @@ import { api, type Catalog, type CatalogEntry } from '@/lib/api';
 
 const SWIPE_THRESHOLD_PX = 50;
 
-/** 0쪽은 표지, 1쪽부터 수록 작품. 현재 쪽은 URL(?page=)에 남아 공유할 수 있다. */
+/** 수록 작품 뒤에 뒤표지를 마지막 장으로 붙인다. */
+function toPages(catalog: Catalog | null): CatalogEntry[] {
+  if (!catalog) return [];
+  if (!catalog.backCoverUrl) return catalog.entries;
+  return [...catalog.entries, { imageUrl: catalog.backCoverUrl, title: '', details: '', description: '' }];
+}
+
+/** 0쪽은 앞표지, 1쪽부터 수록 작품, 뒤표지가 있으면 마지막 쪽. 현재 쪽은 URL(?page=)에 남아 공유할 수 있다. */
 export function CatalogDetail() {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -30,7 +37,8 @@ export function CatalogDetail() {
       .finally(() => setLoading(false));
   }, [id]);
 
-  const lastPage = catalog?.entries.length ?? 0;
+  const pages = toPages(catalog);
+  const lastPage = pages.length;
   const requestedPage = Math.trunc(Number(searchParams.get('page'))) || 0;
   const page = Math.min(Math.max(requestedPage, 0), lastPage);
 
@@ -56,7 +64,7 @@ export function CatalogDetail() {
   }, [goTo, page]);
 
   // 다음 장을 미리 받아 넘길 때 빈 화면이 보이지 않게 한다
-  const nextImageUrl = catalog?.entries[page]?.imageUrl;
+  const nextImageUrl = pages[page]?.imageUrl;
   useEffect(() => {
     if (nextImageUrl) new Image().src = nextImageUrl;
   }, [nextImageUrl]);
@@ -97,7 +105,10 @@ export function CatalogDetail() {
     );
   }
 
-  const entry = page > 0 ? catalog.entries[page - 1] : null;
+  const entry = page > 0 ? pages[page - 1] : null;
+  const entryCount = catalog.entries.length;
+  const labelOf = (pageNumber: number) => (pageNumber > entryCount ? '뒤표지' : `${pageNumber}쪽`);
+  const position = page > 0 && page <= entryCount ? `${page} / ${entryCount}` : page === 0 ? '앞표지' : '뒤표지';
 
   return (
     <div className="min-h-screen bg-wall pb-[var(--space-section)]">
@@ -117,9 +128,9 @@ export function CatalogDetail() {
           className="flex items-center border border-rule-soft bg-paper p-6 duration-300 animate-in fade-in-0 motion-reduce:animate-none sm:p-10 md:min-h-[60vh] lg:p-12"
         >
           {entry ? (
-            <EntrySpread entry={entry} page={page} onZoom={() => setZoomToggler(!zoomToggler)} />
+            <EntrySpread entry={entry} label={labelOf(page)} onZoom={() => setZoomToggler(!zoomToggler)} />
           ) : (
-            <CoverSpread catalog={catalog} onOpen={() => goTo(1)} />
+            <CoverSpread catalog={catalog} hasPages={lastPage > 0} onOpen={() => goTo(1)} />
           )}
         </div>
 
@@ -127,7 +138,7 @@ export function CatalogDetail() {
           <nav className="mt-6 flex items-center justify-between" aria-label="도록 넘기기">
             <PageButton label="이전" disabled={page === 0} onClick={() => goTo(page - 1)} />
             <p className="text-meta text-ink-soft tabular-nums" aria-live="polite">
-              {page === 0 ? '표지' : `${page} / ${lastPage}`}
+              {position}
             </p>
             <PageButton
               label="다음"
@@ -141,12 +152,12 @@ export function CatalogDetail() {
 
       {lastPage > 0 && (
         <ol className="shell mt-[var(--space-block)] grid grid-cols-4 gap-3 sm:grid-cols-6 lg:grid-cols-10">
-          {catalog.entries.map((item, index) => (
+          {pages.map((item, index) => (
             <li key={`${item.imageUrl}-${index}`}>
               <button
                 type="button"
                 onClick={() => goTo(index + 1)}
-                aria-label={`${index + 1}쪽 ${item.title}`}
+                aria-label={`${labelOf(index + 1)} ${item.title}`.trim()}
                 aria-current={page === index + 1 ? 'page' : undefined}
                 className="pressable block w-full border border-transparent p-1 opacity-60 transition-opacity hover:opacity-100 aria-[current=page]:border-ink aria-[current=page]:opacity-100"
               >
@@ -218,7 +229,15 @@ function PageButton({
   );
 }
 
-function CoverSpread({ catalog, onOpen }: { catalog: Catalog; onOpen: () => void }) {
+function CoverSpread({
+  catalog,
+  hasPages,
+  onOpen,
+}: {
+  catalog: Catalog;
+  hasPages: boolean;
+  onOpen: () => void;
+}) {
   const coverUrl = catalog.coverUrl || catalog.entries[0]?.imageUrl;
 
   return (
@@ -226,7 +245,7 @@ function CoverSpread({ catalog, onOpen }: { catalog: Catalog; onOpen: () => void
       {coverUrl && (
         <img
           src={coverUrl}
-          alt={`${catalog.title} 표지`}
+          alt={`${catalog.title} 앞표지`}
           className="mx-auto max-h-[52vh] w-auto max-w-full object-contain shadow-xl"
         />
       )}
@@ -238,7 +257,7 @@ function CoverSpread({ catalog, onOpen }: { catalog: Catalog; onOpen: () => void
             {catalog.description}
           </p>
         )}
-        {catalog.entries.length > 0 && (
+        {hasPages && (
           <button type="button" onClick={onOpen} className="arrow-link text-meta mt-10">
             도록 펼치기
             <ArrowRight className="size-4" />
@@ -251,11 +270,11 @@ function CoverSpread({ catalog, onOpen }: { catalog: Catalog; onOpen: () => void
 
 function EntrySpread({
   entry,
-  page,
+  label,
   onZoom,
 }: {
   entry: CatalogEntry;
-  page: number;
+  label: string;
   onZoom: () => void;
 }) {
   const hasText = Boolean(entry.title || entry.details || entry.description);
@@ -270,11 +289,11 @@ function EntrySpread({
         type="button"
         onClick={onZoom}
         className="mx-auto block cursor-zoom-in"
-        aria-label={`${entry.title || `${page}쪽`} 크게 보기`}
+        aria-label={`${entry.title || label} 크게 보기`}
       >
         <img
           src={entry.imageUrl}
-          alt={entry.title || `도록 ${page}쪽`}
+          alt={entry.title || `도록 ${label}`}
           className={`w-auto max-w-full object-contain ${hasText ? 'max-h-[52vh]' : 'max-h-[60vh]'}`}
         />
       </button>

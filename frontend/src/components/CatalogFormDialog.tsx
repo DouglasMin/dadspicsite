@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { CatalogCoverField, type CoverSide } from '@/components/CatalogCoverField';
 import { CatalogEntryEditor, type DraftEntry } from '@/components/CatalogEntryEditor';
 import { CatalogOrderGrid } from '@/components/CatalogOrderGrid';
 import { api, type Catalog, type CatalogEntry } from '@/lib/api';
@@ -36,17 +37,25 @@ interface DraftCover {
   file?: File;
 }
 
-type DropZone = 'cover' | 'entries';
+const COVER_SIDES: CoverSide[] = ['front', 'back'];
+const BACK_COVER_NAME = /뒤|뒷|back/i;
 
-/** 표지 영역에 놓으면 표지, 창의 다른 곳에 놓으면 수록 사진이 된다. */
+type DropZone = CoverSide | 'entries';
+
+/** 앞표지·뒤표지 칸에 놓으면 그 표지, 창의 다른 곳에 놓으면 수록 사진이 된다. */
 function dropZoneOf(target: EventTarget): DropZone {
-  return target instanceof Element && target.closest('[data-drop-zone="cover"]') ? 'cover' : 'entries';
+  const zone = target instanceof Element ? target.closest('[data-drop-zone]')?.getAttribute('data-drop-zone') : null;
+  return COVER_SIDES.find((side) => side === zone) ?? 'entries';
 }
 
 function dropZoneClass(isActive: boolean) {
   return `space-y-3 rounded-lg border-2 border-dashed p-4 transition-colors ${
     isActive ? 'border-neutral-900 bg-white/60' : 'border-neutral-300'
   }`;
+}
+
+function toDraftCover(url = ''): DraftCover {
+  return { imageUrl: url, previewUrl: url };
 }
 
 function toDraftEntry(entry: CatalogEntry): DraftEntry {
@@ -75,9 +84,9 @@ async function runInParallel(tasks: (() => Promise<void>)[], limit: number) {
 export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDialogProps) {
   const [title, setTitle] = useState(catalog?.title ?? '');
   const [description, setDescription] = useState(catalog?.description ?? '');
-  const [cover, setCover] = useState<DraftCover>({
-    imageUrl: catalog?.coverUrl ?? '',
-    previewUrl: catalog?.coverUrl ?? '',
+  const [covers, setCovers] = useState<Record<CoverSide, DraftCover>>({
+    front: toDraftCover(catalog?.coverUrl),
+    back: toDraftCover(catalog?.backCoverUrl),
   });
   const [entries, setEntries] = useState<DraftEntry[]>(() => (catalog?.entries ?? []).map(toDraftEntry));
   const [isDirty, setIsDirty] = useState(false);
@@ -125,9 +134,28 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
     return accepted;
   };
 
-  const handleCoverSelect = (files: FileList | null) => {
-    const [file] = acceptFiles(files);
-    if (file) setCover({ imageUrl: '', previewUrl: createPreview(file), file });
+  /** 한 장이면 그 칸에, 두 장을 한꺼번에 넣으면 앞표지와 뒤표지에 나눠 넣는다. */
+  const handleCoverSelect = (side: CoverSide, files: FileList | null) => {
+    const accepted = acceptFiles(files).sort((a, b) => compareFileNames(a.name, b.name));
+    if (accepted.length === 0) return;
+    if (accepted.length > 2) {
+      setErrorMessage('표지는 앞면과 뒷면, 두 장까지 넣을 수 있습니다.');
+      return;
+    }
+
+    const toCover = (file: File): DraftCover => ({ imageUrl: '', previewUrl: createPreview(file), file });
+    const [first, second] = accepted;
+    if (!second) {
+      setCovers((prev) => ({ ...prev, [side]: toCover(first) }));
+      return;
+    }
+    const isFirstBack = BACK_COVER_NAME.test(first.name) && !BACK_COVER_NAME.test(second.name);
+    setCovers({ front: toCover(isFirstBack ? second : first), back: toCover(isFirstBack ? first : second) });
+  };
+
+  const removeCover = (side: CoverSide) => {
+    setIsDirty(true);
+    setCovers((prev) => ({ ...prev, [side]: toDraftCover() }));
   };
 
   const handleEntriesSelect = (files: FileList | null) => {
@@ -148,10 +176,11 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
     setActiveZone(null);
     const { files } = event.dataTransfer;
     if (isSaving || files.length === 0) return;
-    if (dropZoneOf(event.target) === 'cover') {
-      handleCoverSelect(files);
-    } else {
+    const zone = dropZoneOf(event.target);
+    if (zone === 'entries') {
       handleEntriesSelect(files);
+    } else {
+      handleCoverSelect(zone, files);
     }
   };
 
@@ -180,9 +209,10 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
   // 일부가 실패해도 나머지는 끝까지 올라가며, 다시 저장하면 실패한 사진만 올린다.
   const uploadPending = async () => {
     const pendingEntries = entries.filter((entry) => entry.file);
-    const total = pendingEntries.length + (cover.file ? 1 : 0);
+    const pendingSides = COVER_SIDES.filter((side) => covers[side].file);
+    const total = pendingEntries.length + pendingSides.length;
     const uploadedUrls = new Map<string, string>();
-    let coverUrl = cover.imageUrl;
+    const uploadedCovers = new Map<CoverSide, string>();
     let done = 0;
 
     const upload = async (file: File) => {
@@ -193,24 +223,23 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
       return imageUrl;
     };
 
-    const tasks = pendingEntries.map((entry) => async () => {
+    const coverTasks = pendingSides.map((side) => async () => {
+      const imageUrl = await upload(covers[side].file!);
+      uploadedCovers.set(side, imageUrl);
+      setCovers((prev) => ({ ...prev, [side]: { ...prev[side], imageUrl, file: undefined } }));
+    });
+    const entryTasks = pendingEntries.map((entry) => async () => {
       const imageUrl = await upload(entry.file!);
       uploadedUrls.set(entry.key, imageUrl);
       updateEntry(entry.key, { imageUrl, file: undefined });
     });
-    if (cover.file) {
-      const coverFile = cover.file;
-      tasks.unshift(async () => {
-        coverUrl = await upload(coverFile);
-        setCover((prev) => ({ ...prev, imageUrl: coverUrl, file: undefined }));
-      });
-    }
 
     if (total > 0) setProgress(`사진 올리는 중 0/${total}`);
-    await runInParallel(tasks, UPLOAD_CONCURRENCY);
+    await runInParallel([...coverTasks, ...entryTasks], UPLOAD_CONCURRENCY);
 
     return {
-      coverUrl,
+      coverUrl: uploadedCovers.get('front') ?? covers.front.imageUrl,
+      backCoverUrl: uploadedCovers.get('back') ?? covers.back.imageUrl,
       entries: entries.map(({ key, imageUrl, title, details, description }): CatalogEntry => ({
         imageUrl: uploadedUrls.get(key) ?? imageUrl,
         title,
@@ -297,29 +326,27 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
               />
             </div>
 
-            <div data-drop-zone="cover" className={dropZoneClass(activeZone === 'cover')}>
-              <Label htmlFor="catalog-cover" className={LABEL_CLASS}>표지 사진</Label>
-              <Input
-                id="catalog-cover"
-                type="file"
+            <div className="grid gap-4 sm:grid-cols-2">
+              <CatalogCoverField
+                side="front"
+                label="앞표지"
+                hint="끌어다 놓아도 됩니다. 비워두면 첫 번째 수록 사진이 앞표지가 됩니다."
+                previewUrl={covers.front.previewUrl}
                 accept={ALLOWED_TYPES.join(',')}
-                onChange={(e) => { handleCoverSelect(e.target.files); e.target.value = ''; }}
-                className={FIELD_CLASS}
+                className={dropZoneClass(activeZone === 'front')}
+                onSelect={(files) => handleCoverSelect('front', files)}
+                onRemove={() => removeCover('front')}
               />
-              <p className="text-xs text-neutral-500">사진을 고르거나 이 칸에 끌어다 놓으세요. 비워두면 첫 번째 수록 사진이 표지가 됩니다.</p>
-              {cover.previewUrl && (
-                <div className="flex items-end gap-3">
-                  <img src={cover.previewUrl} alt="표지 미리보기" className="h-32 w-24 rounded border border-neutral-200 object-cover" />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => { setCover({ imageUrl: '', previewUrl: '' }); setIsDirty(true); }}
-                  >
-                    표지 빼기
-                  </Button>
-                </div>
-              )}
+              <CatalogCoverField
+                side="back"
+                label="뒤표지"
+                hint="끌어다 놓아도 됩니다. 도록의 맨 마지막 장으로 보입니다."
+                previewUrl={covers.back.previewUrl}
+                accept={ALLOWED_TYPES.join(',')}
+                className={dropZoneClass(activeZone === 'back')}
+                onSelect={(files) => handleCoverSelect('back', files)}
+                onRemove={() => removeCover('back')}
+              />
             </div>
 
             <div className={dropZoneClass(activeZone === 'entries')}>
