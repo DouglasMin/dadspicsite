@@ -14,6 +14,7 @@ export function Layout() {
     { path: '/gallery', label: '갤러리', latin: 'Gallery' },
     { path: '/exhibitions', label: '전시회', latin: 'Exhibitions' },
     { path: '/catalogs', label: '도록', latin: 'Catalogues' },
+    { path: '/news', label: '언론 보도', latin: 'Press' },
     { path: '/contact', label: '문의하기', latin: 'Contact' },
   ];
 

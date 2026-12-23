@@ -7,6 +7,7 @@ import { Exhibitions } from '@/pages/Exhibitions';
 import { ExhibitionDetail } from '@/pages/ExhibitionDetail';
 import { Catalogs } from '@/pages/Catalogs';
 import { CatalogDetail } from '@/pages/CatalogDetail';
+import { News } from '@/pages/News';
 import { Contact } from '@/pages/Contact';
 import { Login } from '@/pages/Login';
 import { Admin } from '@/pages/Admin';
@@ -26,6 +27,7 @@ function App() {
           <Route path="exhibitions/:id" element={<ExhibitionDetail />} />
           <Route path="catalogs" element={<Catalogs />} />
           <Route path="catalogs/:id" element={<CatalogDetail />} />
+          <Route path="news" element={<News />} />
           <Route path="contact" element={<Contact />} />
         </Route>
         {/* Auth routes without Layout */}
