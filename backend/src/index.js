@@ -2,6 +2,7 @@
 import { handler as healthHandler } from './handlers/health.js';
 import { handler as artworksHandler } from './handlers/artworks.js';
 import { handler as exhibitionsHandler } from './handlers/exhibitions.js';
+import { handler as catalogsHandler } from './handlers/catalogs.js';
 import { handler as contactHandler } from './handlers/contact.js';
 import { handler as uploadHandler } from './handlers/upload.js';
 import { searchLocation } from './handlers/location.js';
@@ -24,6 +25,10 @@ export const handler = async (event, context) => {
 
     if (path.startsWith('/exhibitions') || path.startsWith('/dev/exhibitions')) {
       return await exhibitionsHandler(event, context);
+    }
+
+    if (path.startsWith('/catalogs') || path.startsWith('/dev/catalogs')) {
+      return await catalogsHandler(event, context);
     }
 
     if (path === '/contact' || path === '/dev/contact') {

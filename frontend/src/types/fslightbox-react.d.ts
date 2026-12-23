@@ -4,6 +4,8 @@ declare module 'fslightbox-react' {
     sources: string[];
     slide?: number;
     type?: string;
+    onOpen?: () => void;
+    onClose?: () => void;
     maxYoutubeVideoDimensions?: {
       width: number;
       height: number;

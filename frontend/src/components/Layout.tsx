@@ -13,6 +13,7 @@ export function Layout() {
     { path: '/', label: '홈', latin: 'Home' },
     { path: '/gallery', label: '갤러리', latin: 'Gallery' },
     { path: '/exhibitions', label: '전시회', latin: 'Exhibitions' },
+    { path: '/catalogs', label: '도록', latin: 'Catalogues' },
     { path: '/contact', label: '문의하기', latin: 'Contact' },
   ];
 

@@ -46,6 +46,11 @@ variable "exhibitions_table_name" {
   type        = string
 }
 
+variable "catalogs_table_name" {
+  description = "Name of the catalogs DynamoDB table"
+  type        = string
+}
+
 variable "images_bucket_name" {
   description = "Name of the S3 images bucket"
   type        = string

@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { signOut, getIdToken } from '@/lib/auth';
 import { api } from '@/lib/api';
 import { useAuthGuard } from '@/hooks/useAuthGuard';
-import { Palette, Image, Calendar, LogOut, Loader2 } from 'lucide-react';
+import { Palette, Image, Calendar, BookOpen, LogOut, Loader2 } from 'lucide-react';
 
 export function Admin() {
   const navigate = useNavigate();
@@ -136,6 +136,23 @@ export function Admin() {
             <CardContent>
               <Button className="w-full">
                 전시회 관리하기
+              </Button>
+            </CardContent>
+          </Card>
+
+          <Card className="hover:shadow-lg transition-shadow cursor-pointer" onClick={() => navigate('/admin/catalogs')}>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <BookOpen className="h-5 w-5" />
+                도록 관리
+              </CardTitle>
+              <CardDescription>
+                도록을 추가, 수정, 삭제할 수 있습니다
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button className="w-full">
+                도록 관리하기
               </Button>
             </CardContent>
           </Card>

@@ -75,11 +75,13 @@ module "lambda" {
   memory_size         = 512
   dynamodb_table_arns = [
     module.dynamodb.artworks_table_arn,
-    module.dynamodb.exhibitions_table_arn
+    module.dynamodb.exhibitions_table_arn,
+    module.dynamodb.catalogs_table_arn
   ]
   s3_images_bucket_arn   = module.s3.images_bucket_arn
   artworks_table_name    = module.dynamodb.artworks_table_name
   exhibitions_table_name = module.dynamodb.exhibitions_table_name
+  catalogs_table_name    = module.dynamodb.catalogs_table_name
   images_bucket_name     = module.s3.images_bucket_name
 
   environment_variables = {

@@ -5,7 +5,7 @@ import { success, badRequest, internalError } from '../utils/response.js';
 
 const s3 = new S3Client({ region: process.env.AWS_REGION || 'ap-northeast-2' });
 const IMAGES_BUCKET = process.env.IMAGES_BUCKET_NAME;
-const ALLOWED_FOLDERS = ['artworks', 'exhibitions'];
+const ALLOWED_FOLDERS = ['artworks', 'exhibitions', 'catalogs'];
 
 export const handler = async (event) => {
   console.log('Event:', JSON.stringify(event, null, 2));

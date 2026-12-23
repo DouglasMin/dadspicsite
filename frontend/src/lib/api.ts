@@ -27,7 +27,27 @@ export interface Exhibition {
   updatedAt: string;
 }
 
-export type UploadFolder = 'artworks' | 'exhibitions';
+/** 도록 한 페이지. 갤러리 작품과는 별개로 편집된 사진과 글을 담는다. */
+export interface CatalogEntry {
+  imageUrl: string;
+  title: string;
+  details: string;
+  description: string;
+}
+
+export interface Catalog {
+  id: string;
+  title: string;
+  description: string;
+  coverUrl: string;
+  entries: CatalogEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CatalogInput = Omit<Catalog, 'id' | 'createdAt' | 'updatedAt'>;
+
+export type UploadFolder = 'artworks' | 'exhibitions' | 'catalogs';
 
 export interface ContactFormData {
   name: string;
@@ -145,6 +165,35 @@ class ApiClient {
 
   async deleteExhibition(id: string): Promise<void> {
     return this.request(`/exhibitions/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // Catalogs (도록)
+  async getCatalogs(): Promise<Catalog[]> {
+    return this.request('/catalogs');
+  }
+
+  async getCatalog(id: string): Promise<Catalog> {
+    return this.request(`/catalogs/${id}`);
+  }
+
+  async createCatalog(catalog: CatalogInput): Promise<Catalog> {
+    return this.request('/catalogs', {
+      method: 'POST',
+      body: JSON.stringify(catalog),
+    });
+  }
+
+  async updateCatalog(id: string, catalog: CatalogInput): Promise<Catalog> {
+    return this.request(`/catalogs/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(catalog),
+    });
+  }
+
+  async deleteCatalog(id: string): Promise<void> {
+    return this.request(`/catalogs/${id}`, {
       method: 'DELETE',
     });
   }

@@ -96,6 +96,7 @@ resource "aws_lambda_function" "this" {
       {
         ARTWORKS_TABLE_NAME    = var.artworks_table_name
         EXHIBITIONS_TABLE_NAME = var.exhibitions_table_name
+        CATALOGS_TABLE_NAME    = var.catalogs_table_name
         IMAGES_BUCKET_NAME     = var.images_bucket_name
       }
     )
