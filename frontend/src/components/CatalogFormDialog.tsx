@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { CatalogEntryEditor, type DraftEntry } from '@/components/CatalogEntryEditor';
 import { api, type Catalog, type CatalogEntry } from '@/lib/api';
 import { getIdToken, refreshSession } from '@/lib/auth';
+import { compareFileNames } from '@/lib/compareFileNames';
 
 // 백엔드 upload 핸들러의 제한과 같아야 한다
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -102,7 +103,8 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
   };
 
   const handleEntriesSelect = (files: FileList | null) => {
-    const added = acceptFiles(files).map((file): DraftEntry => ({
+    const sorted = acceptFiles(files).sort((a, b) => compareFileNames(a.name, b.name));
+    const added = sorted.map((file): DraftEntry => ({
       key: crypto.randomUUID(),
       imageUrl: '',
       title: '',
@@ -284,7 +286,9 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
                 className={FIELD_CLASS}
               />
               <p className="text-xs text-neutral-500">
-                여러 장을 한 번에 고를 수 있습니다. 제목·정보·설명은 비워두면 사진만 크게 보입니다.
+                여러 장을 한 번에 고를 수 있습니다. 파일 이름의 한글 → 알파벳 → 숫자 순으로 나열되며, 화살표로 바꿀 수 있습니다.
+                <br />
+                제목·정보·설명은 비워두면 사진만 크게 보입니다.
               </p>
               {entries.length > 0 && (
                 <ol className="space-y-4">
