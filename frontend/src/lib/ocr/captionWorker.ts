@@ -1,3 +1,5 @@
+import { env } from 'onnxruntime-web';
+import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { PaddleOcrService } from 'ppu-paddle-ocr/web';
 import {
   findCaptionGroups,
@@ -8,6 +10,9 @@ import {
   type Rect,
 } from './parseCaptions';
 import { splitByGaps } from './splitByGaps';
+
+// 지정하지 않으면 라이브러리가 외부 CDN에서 실행 파일을 받는다
+env.wasm.wasmPaths = { wasm: wasmUrl };
 
 const MAX_SIDE_PX = 2000;
 // 이보다 글줄이 많으면 캡션이 아니라 평론·축사 같은 글 페이지로 본다
