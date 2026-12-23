@@ -13,6 +13,7 @@ import { CatalogOrderGrid } from '@/components/CatalogOrderGrid';
 import { api, type Catalog, type CatalogEntry } from '@/lib/api';
 import { getIdToken, refreshSession } from '@/lib/auth';
 import { compareFileNames } from '@/lib/compareFileNames';
+import { createCaptionReader } from '@/lib/ocr/captionReader';
 
 // 백엔드 upload 핸들러의 제한과 같아야 한다
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -95,11 +96,14 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
   const [activeZone, setActiveZone] = useState<DropZone | null>(null);
   const isReorderingRef = useRef(false);
   const objectUrlsRef = useRef<string[]>([]);
+  const [captionReader] = useState(createCaptionReader);
 
   useEffect(() => {
     const objectUrls = objectUrlsRef.current;
     return () => objectUrls.forEach((url) => URL.revokeObjectURL(url));
   }, []);
+
+  useEffect(() => () => captionReader.dispose(), [captionReader]);
 
   // 파일을 창 밖에 잘못 놓았을 때 브라우저가 그 사진을 열어 입력 내용이 사라지는 것을 막는다
   useEffect(() => {
@@ -113,6 +117,7 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
   }, []);
 
   const isSaving = progress !== null;
+  const readingCount = entries.filter((entry) => entry.isReading).length;
 
   const createPreview = (file: File) => {
     const url = URL.createObjectURL(file);
@@ -168,8 +173,30 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
       description: '',
       file,
       previewUrl: createPreview(file),
+      isReading: true,
     }));
     setEntries((prev) => [...prev, ...added]);
+    added.forEach(fillFromPhoto);
+  };
+
+  /** 사진에 적힌 제목과 작품 정보로 빈칸만 채운다. 직접 입력한 글은 바꾸지 않는다. */
+  const fillFromPhoto = async ({ key, file }: DraftEntry) => {
+    const caption = await captionReader.read(file!).catch((error) => {
+      console.error('사진에서 제목을 읽지 못했습니다:', error);
+      return null;
+    });
+    setEntries((prev) =>
+      prev.map((entry) =>
+        entry.key === key
+          ? {
+              ...entry,
+              title: entry.title || (caption?.title ?? ''),
+              details: entry.details || (caption?.details ?? ''),
+              isReading: false,
+            }
+          : entry
+      )
+    );
   };
 
   const handleFileDrop = (event: DragEvent) => {
@@ -362,7 +389,7 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
               <p className="text-xs text-neutral-500">
                 여러 장을 한 번에 고르거나 이 칸에 끌어다 놓으세요. 파일 이름의 한글 → 알파벳 → 숫자 순으로 나열됩니다.
                 <br />
-                제목·정보·설명은 비워두면 사진만 크게 보입니다.
+                사진에 적힌 제목과 작품 정보는 자동으로 채워집니다. 틀린 글자가 없는지 확인해주세요. 모두 비워두면 사진만 크게 보입니다.
               </p>
               {entries.length > 1 && (
                 <div className="space-y-2 rounded-lg border border-neutral-200 bg-neutral-50 p-4">
@@ -398,9 +425,9 @@ export function CatalogFormDialog({ catalog, onClose, onSaved }: CatalogFormDial
               <p role="alert" className="flex-1 text-sm text-destructive">{errorMessage}</p>
             )}
             <Button type="button" variant="outline" disabled={isSaving} onClick={handleClose}>취소</Button>
-            <Button type="submit" disabled={isSaving}>
-              {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {progress ?? '도록 저장'}
+            <Button type="submit" disabled={isSaving || readingCount > 0}>
+              {(isSaving || readingCount > 0) && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              {progress ?? (readingCount > 0 ? `제목 읽는 중 (${readingCount}장 남음)` : '도록 저장')}
             </Button>
           </DialogFooter>
         </form>

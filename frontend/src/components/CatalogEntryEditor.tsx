@@ -10,6 +10,8 @@ export interface DraftEntry extends CatalogEntry {
   file?: File;
   /** 업로드 전에는 브라우저 미리보기 주소, 이후에는 imageUrl과 같다. */
   previewUrl: string;
+  /** 사진에서 제목을 읽는 중 */
+  isReading?: boolean;
 }
 
 interface CatalogEntryEditorProps {
@@ -65,7 +67,7 @@ export function CatalogEntryEditor({
           value={entry.title}
           onChange={(e) => onChange({ title: e.target.value })}
           aria-label={`${pageLabel} 작품 제목`}
-          placeholder="작품 제목"
+          placeholder={entry.isReading ? '사진에서 제목을 읽는 중...' : '작품 제목'}
           className={FIELD_CLASS}
         />
         <Input
